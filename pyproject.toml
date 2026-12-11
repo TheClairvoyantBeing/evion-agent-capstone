@@ -21,6 +21,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+gemini = [
+    "langchain-google-genai>=2.0.0",
+]
 dev = [
     "pytest>=8.0.0",
 ]
