@@ -10,7 +10,7 @@ from datetime import date
 from uuid import uuid4
 from typing import Any, Literal, NotRequired, TypedDict
 
-from src.config import create_langfuse_callback, get_settings
+from src.config import build_chat_model, create_langfuse_callback, get_settings
 from src.prompts import (
     APPROVAL_RESPONSE,
     ESCALATION_RESPONSE,
@@ -40,6 +40,7 @@ _ORDER_FIELDS = (
     "product_name",
     "category",
     "order_amount",
+    "currency",
     "delivery_date",
     "order_status",
     "customer_return_count_90d",
@@ -104,17 +105,11 @@ async def _ollama_extract_request(
     text: str, *, session_id: str | None = None
 ) -> dict[str, str]:
     settings = get_settings()
-    schema = {
-        "type": "object",
-        "properties": {
-            "order_id": {"type": "string"},
-            "item_condition": {"type": "string"},
-        },
-        "required": ["order_id", "item_condition"],
-        "additionalProperties": False,
-    }
+    model_name = (
+        settings.gemini_model if settings.llm_provider == "gemini" else settings.ollama_model
+    )
     effective_session_id = session_id or str(uuid4())
-    tags = ["agent-track", "task:request-extraction", f"model:{settings.ollama_model}"]
+    tags = ["agent-track", "task:request-extraction", f"model:{model_name}"]
     metadata = {
         "prompt_version": PROMPT_VERSION,
         "task": "request_extraction",
@@ -123,11 +118,9 @@ async def _ollama_extract_request(
     }
     try:
         from langchain_core.messages import HumanMessage, SystemMessage
-        from langchain_ollama import ChatOllama
     except ImportError as error:
         raise OllamaRequestError(
-            "Natural-language extraction requires the declared "
-            "'langchain-ollama' and 'langchain-core' dependencies."
+            "Natural-language extraction requires 'langchain-core'."
         ) from error
 
     callback = create_langfuse_callback(
@@ -138,12 +131,7 @@ async def _ollama_extract_request(
     callbacks = [callback] if callback is not None else []
 
     try:
-        model = ChatOllama(
-            model=settings.ollama_model,
-            base_url=settings.ollama_base_url,
-            temperature=0,
-            format="json",
-        )
+        model = build_chat_model()
         response = await model.ainvoke(
             [
                 SystemMessage(content=REQUEST_EXTRACTION_PROMPT),
@@ -155,24 +143,32 @@ async def _ollama_extract_request(
                 "metadata": metadata,
             },
         )
+    except OllamaRequestError:
+        raise
     except Exception as error:
         raise OllamaRequestError(
-            f"Ollama extraction failed using model {settings.ollama_model!r}: {error}"
+            f"LLM extraction failed using provider {settings.llm_provider!r} "
+            f"model {model_name!r}: {error}"
         ) from error
 
     content = getattr(response, "content", None)
     if isinstance(content, dict):
         extracted = content
     elif isinstance(content, str):
+        # Strip markdown code fences that some models wrap around JSON
+        clean = content.strip()
+        if clean.startswith("```"):
+            clean = re.sub(r"^```[a-z]*\n?", "", clean)
+            clean = re.sub(r"\n?```$", "", clean.strip())
         try:
-            extracted = json.loads(content)
+            extracted = json.loads(clean)
         except json.JSONDecodeError as error:
             raise ExtractionValidationError(
-                "Ollama response did not contain valid structured extraction JSON."
+                "LLM response did not contain valid structured extraction JSON."
             ) from error
     else:
         raise ExtractionValidationError(
-            "Ollama response did not contain a JSON object or JSON string."
+            "LLM response did not contain a JSON object or JSON string."
         )
     return _validate_extracted_request(extracted)
 
@@ -180,7 +176,7 @@ async def _ollama_extract_request(
 async def aextract_return_request(
     text: str, *, session_id: str | None = None
 ) -> dict[str, str]:
-    """Extract validated request fields from natural language using configured Ollama."""
+    """Extract validated request fields from natural language using the configured LLM."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("text must be a non-empty natural-language request")
     return await _ollama_extract_request(text.strip(), session_id=session_id)
@@ -456,6 +452,7 @@ async def _build_compiled_graph() -> tuple[Any, Any]:
             "order_status": str(record["order_status"]),
             "category": str(record["category"]),
             "order_amount": float(record["order_amount"]),
+            "currency": str(record.get("currency") or "USD"),
             "days_since_delivery": days_since_delivery,
             "item_condition": state["item_condition"],
             "customer_return_count_90d": int(record["customer_return_count_90d"]),
@@ -505,10 +502,13 @@ async def _build_compiled_graph() -> tuple[Any, Any]:
         )
 
         if decision == "approved":
+            currency = str(record.get("currency") or "USD")
             response = APPROVAL_RESPONSE.format(
                 order_id=state["order_id"],
                 reason_code=reason_code,
                 refund_amount=amount,
+                currency=currency,
+                currency_symbol={"USD": "$", "BRL": "R$"}.get(currency, ""),
             )
         else:
             response = ESCALATION_RESPONSE.format(

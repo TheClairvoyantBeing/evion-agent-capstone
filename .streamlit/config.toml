@@ -1,0 +1,81 @@
+# E-Commerce Return Gatekeeper — shadcn-dual theme
+# Light/dark toggle is available in the top-right ⋮ menu → Settings
+
+[theme]
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "8px"
+buttonRadius = "8px"
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+codeFontSize = "0.875rem"
+baseFontSize = 14
+baseFontWeight = 400
+headingFontSizes = ["32px", "26px", "22px", "18px", "15px", "13px"]
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+linkUnderline = false
+paddingTop = "1rem"
+paddingBottom = "1rem"
+
+[theme.light]
+primaryColor = "#4F46E5"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F8F7FF"
+codeBackgroundColor = "#F1F0FF"
+textColor = "#11111B"
+linkColor = "#4F46E5"
+borderColor = "#E0DFFF"
+codeTextColor = "#3730A3"
+grayColor = "#71717A"
+blueColor = "#3B82F6"
+greenColor = "#16A34A"
+redColor = "#DC2626"
+yellowColor = "#CA8A04"
+orangeColor = "#EA580C"
+violetColor = "#7C3AED"
+chartCategoricalColors = ["#4F46E5", "#16A34A", "#DC2626", "#CA8A04", "#7C3AED", "#EA580C", "#0891B2"]
+dataframeBorderColor = "#E0DFFF"
+dataframeHeaderBackgroundColor = "#F8F7FF"
+
+[theme.dark]
+primaryColor = "#818CF8"
+backgroundColor = "#0F0F17"
+secondaryBackgroundColor = "#1A1A2E"
+codeBackgroundColor = "#1E1E3A"
+textColor = "#E8E8F4"
+linkColor = "#A5B4FC"
+borderColor = "#2D2D4A"
+codeTextColor = "#A5B4FC"
+grayColor = "#6B7280"
+blueColor = "#60A5FA"
+greenColor = "#4ADE80"
+redColor = "#F87171"
+yellowColor = "#FACC15"
+orangeColor = "#FB923C"
+violetColor = "#C4B5FD"
+chartCategoricalColors = ["#818CF8", "#4ADE80", "#F87171", "#FACC15", "#C4B5FD", "#FB923C", "#22D3EE"]
+dataframeBorderColor = "#2D2D4A"
+dataframeHeaderBackgroundColor = "#1A1A2E"
+dataframeHeaderTextColor = "#E8E8F4"
+
+[theme.light.sidebar]
+backgroundColor = "#F5F4FF"
+secondaryBackgroundColor = "#EBEBFF"
+codeBackgroundColor = "#E0DFFF"
+textColor = "#11111B"
+borderColor = "#D4D3FF"
+primaryColor = "#4F46E5"
+linkColor = "#4F46E5"
+dataframeHeaderBackgroundColor = "#EBEBFF"
+dataframeBorderColor = "#D4D3FF"
+
+[theme.dark.sidebar]
+backgroundColor = "#0A0A14"
+secondaryBackgroundColor = "#12121F"
+codeBackgroundColor = "#1A1A2E"
+textColor = "#E8E8F4"
+borderColor = "#2D2D4A"
+primaryColor = "#818CF8"
+linkColor = "#A5B4FC"
+dataframeHeaderBackgroundColor = "#12121F"
+dataframeBorderColor = "#2D2D4A"
