@@ -149,7 +149,7 @@ def load_olist_orders() -> list[dict]:
 
 def seed_database(
     db_path: str | Path | None = None,
-    dataset: str = "databasesample",
+    dataset: str = "all",
 ) -> Path:
     """Reset and seed the database with the requested dataset(s).
 
@@ -198,6 +198,26 @@ def seed_database(
                 ds_orders,
             )
 
+        if dataset == "all":
+            olist_orders = load_olist_orders()
+            if olist_orders:
+                conn.executemany(
+                    """
+                    INSERT OR IGNORE INTO orders (
+                        order_id, customer_id, product_name, category, order_amount,
+                        currency, delivery_date, order_status,
+                        customer_return_count_90d, dataset
+                    ) VALUES (
+                        :order_id, :customer_id, :product_name, :category, :order_amount,
+                        :currency, :delivery_date, :order_status,
+                        :customer_return_count_90d, 'olist'
+                    )
+                    """,
+                    olist_orders,
+                ),
+                ds_orders,
+            
+
     return path
 
 
@@ -210,8 +230,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--dataset",
         choices=["databasesample", "synthetic", "all"],
-        default="databasesample",
-        help="Which dataset to seed (default: databasesample)",
+        default="all",
+        help="Which dataset to seed (default: all)",
     )
     parser.add_argument("--db", default=None, help="Override DB path")
     args = parser.parse_args()

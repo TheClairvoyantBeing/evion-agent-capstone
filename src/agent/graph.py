@@ -106,7 +106,9 @@ async def _ollama_extract_request(
 ) -> dict[str, str]:
     settings = get_settings()
     model_name = (
-        settings.gemini_model if settings.llm_provider == "gemini" else settings.ollama_model
+        settings.gemini_model
+        if getattr(settings, "llm_provider", "ollama") == "gemini"
+        else settings.ollama_model
     )
     effective_session_id = session_id or str(uuid4())
     tags = ["agent-track", "task:request-extraction", f"model:{model_name}"]
@@ -137,7 +139,7 @@ async def _ollama_extract_request(
         # so the response is a guaranteed typed dict, never a text blob.
         # Ollama with format="json" already returns a JSON string; we keep the
         # existing string-parsing path for it.
-        if settings.llm_provider == "gemini":
+        if getattr(settings, "llm_provider", "ollama") == "gemini":
             from pydantic import BaseModel as _BaseModel
 
             class _Extraction(_BaseModel):
@@ -178,7 +180,8 @@ async def _ollama_extract_request(
         raise
     except Exception as error:
         raise OllamaRequestError(
-            f"LLM extraction failed using provider {settings.llm_provider!r} "
+            f"LLM extraction failed using provider "
+            f"{getattr(settings, 'llm_provider', 'ollama')!r} "
             f"model {model_name!r}: {error}"
         ) from error
 

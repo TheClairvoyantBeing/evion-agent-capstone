@@ -76,20 +76,15 @@ def get_settings() -> Settings:
     )
 
 
-def build_chat_model() -> "BaseChatModel":
+def build_chat_model():
     """Return a chat model for the configured LLM_PROVIDER.
 
     Default provider is ``ollama`` (fully local, no extra install needed).
     Set ``LLM_PROVIDER=gemini`` in ``.env`` and install the optional extra
     (``uv sync --extra gemini``) to target Google Gemini instead.
     """
-    from langchain_core.language_models.chat_models import BaseChatModel  # noqa: F401
-
     settings = get_settings()
-    if settings.llm_provider == "gemini":
-        # Lazy import: requires `uv sync --extra gemini` (langchain-google-genai).
-        # This branch is never reached by default-Ollama users, so missing the
-        # extra dependency never breaks local runs.
+    if getattr(settings, "llm_provider", "ollama") == "gemini":
         try:
             from langchain_google_genai import ChatGoogleGenerativeAI
         except ImportError as error:

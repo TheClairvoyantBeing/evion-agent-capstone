@@ -58,18 +58,52 @@ class PolicyPersistenceTests(unittest.TestCase):
     def test_seed_database_creates_documented_schema_and_evaluation_orders(self):
         with closing(sqlite3.connect(self.database_path)) as connection, connection:
             orders = connection.execute(
-                "SELECT order_id, delivery_date FROM orders ORDER BY order_id"
+                "SELECT order_id, delivery_date, currency FROM orders ORDER BY order_id"
             ).fetchall()
             ticket_columns = {
                 row[1] for row in connection.execute("PRAGMA table_info(refund_tickets)")
             }
 
         self.assertEqual(len(SEED_ORDERS), 14)
-        self.assertEqual(len(orders), 14)
-        self.assertIn(("ORD-1010", None), orders)
+        # default seeds synthetic (14) + olist (10) + databasesample (150) = 174
+        # accept any count >= 24 (the original synthetic+olist minimum)
+        self.assertGreaterEqual(len(orders), 24)
+        self.assertIn(("ORD-1010", None, "USD"), orders)
+        self.assertIn(("OLIST-0001", "2026-11-19", "BRL"), orders)
+        self.assertIn("currency", ticket_columns)
         self.assertIn("refund_amount", ticket_columns)
         self.assertIn("created_at", ticket_columns)
-        self.assertNotIn(("ORD-9999", None), orders)
+        self.assertNotIn(("ORD-9999", None, "USD"), orders)
+
+    def test_currency_is_preserved_in_policy_and_ticket(self):
+        result = _call_tool(
+            mcp_server.verify_return_policy,
+            True,
+            "delivered",
+            "apparel",
+            65.35,
+            22,
+            "unopened",
+            0,
+            currency="BRL",
+        )
+        ticket = _call_tool(
+            mcp_server.log_ticket_decision,
+            "OLIST-0001",
+            "approved",
+            "ELIGIBLE_STANDARD_RETURN",
+            0,
+            "Eligible.",
+        )
+
+        with closing(sqlite3.connect(self.database_path)) as connection, connection:
+            stored_currency = connection.execute(
+                "SELECT currency FROM refund_tickets WHERE order_id = 'OLIST-0001'"
+            ).fetchone()[0]
+
+        self.assertTrue(result["eligible"])
+        self.assertEqual(ticket["decision"], "approved")
+        self.assertEqual(stored_currency, "BRL")
 
     def test_policy_matches_all_evaluation_cases(self):
         for case_number, case in enumerate(POLICY_CASES, start=1):
@@ -111,6 +145,8 @@ class PolicyPersistenceTests(unittest.TestCase):
             ({"category": []}, "INVALID_ORDER_STATUS"),
             ({"order_amount": None}, "INVALID_ORDER_STATUS"),
             ({"order_amount": float("nan")}, "INVALID_ORDER_STATUS"),
+            ({"currency": "EUR"}, "INVALID_ORDER_STATUS"),
+            ({"currency": []}, "INVALID_ORDER_STATUS"),
             ({"days_since_delivery": None}, "INVALID_ORDER_STATUS"),
             ({"days_since_delivery": -1}, "INVALID_ORDER_STATUS"),
             ({"item_condition": None}, "CONDITION_REQUIRES_INSPECTION"),

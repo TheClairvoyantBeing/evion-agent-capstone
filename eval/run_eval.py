@@ -67,6 +67,7 @@ def reset_database(db_path: Path, cases: list[dict[str, Any]]) -> None:
                 product_name TEXT NOT NULL,
                 category TEXT NOT NULL,
                 order_amount REAL NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'USD',
                 delivery_date TEXT,
                 order_status TEXT NOT NULL,
                 customer_return_count_90d INTEGER NOT NULL DEFAULT 0
@@ -77,6 +78,7 @@ def reset_database(db_path: Path, cases: list[dict[str, Any]]) -> None:
                 decision TEXT NOT NULL CHECK (decision IN ('approved', 'escalated')),
                 reason_code TEXT NOT NULL,
                 refund_amount REAL NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'USD',
                 explanation TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
@@ -84,6 +86,14 @@ def reset_database(db_path: Path, cases: list[dict[str, Any]]) -> None:
             DELETE FROM orders;
             """
         )
+        for table in ("orders", "refund_tickets"):
+            columns = {
+                row[1] for row in connection.execute(f"PRAGMA table_info({table})")
+            }
+            if "currency" not in columns:
+                connection.execute(
+                    f"ALTER TABLE {table} ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD'"
+                )
         orders = [case["order"] for case in cases if case.get("order") is not None]
         connection.executemany(
             """
@@ -289,71 +299,84 @@ def run(args: argparse.Namespace) -> int:
     # Keep the graph's MCP server pointed at the same database we reset/check.
     os.environ["SQLITE_DB_PATH"] = str(db_path)
     # Do not destroy/rebuild fixtures unless the graph can actually be invoked.
-    invoke_return_request = load_invoker()
+    load_invoker()  # validate the graph API is present before resetting DB
     client, callback_handler_factory = maybe_create_langfuse(args)
     reset_database(db_path, cases)
 
-    results: list[dict[str, Any]] = []
-    for case in cases:
-        callback_handler = (
-            create_case_callback(callback_handler_factory, case["eval_case_id"])
-            if callback_handler_factory is not None
-            else None
-        )
-        order = case.get("order")
-        order_id = order["order_id"] if order else case["order_id"]
-        condition = case["item_condition"]
-        config: dict[str, Any] = {"metadata": {"eval_case_id": case["eval_case_id"]}}
-        if callback_handler is not None:
-            config["callbacks"] = [callback_handler]
+    import asyncio
+    import sys as _sys
+    from src.agent.graph import ainvoke_return_request
 
-        try:
-            actual_state = invoke_return_request(
-                order_id,
-                condition,
-                reference_date=dataset["reference_date"],
-                session_id=case["eval_case_id"],
-                config=config,
+    # Force selector event loop on Windows — ProactorEventLoop breaks MCP stdio
+    if _sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+    async def _run_all_cases() -> list[dict[str, Any]]:
+        results: list[dict[str, Any]] = []
+        for case in cases:
+            callback_handler = (
+                create_case_callback(callback_handler_factory, case["eval_case_id"])
+                if callback_handler_factory is not None
+                else None
             )
-            actual_decision, actual_reason, step_count = extract_result(actual_state)
-        except Exception as exc:
-            print(
-                f"{case['eval_case_id']}: invocation failed: "
-                f"{type(exc).__name__}: {exc}",
-                file=sys.stderr,
-            )
-            actual_decision, actual_reason, step_count = None, None, None
+            order = case.get("order")
+            order_id = order["order_id"] if order else case["order_id"]
+            condition = case["item_condition"]
+            config: dict[str, Any] = {"metadata": {"eval_case_id": case["eval_case_id"]}}
+            if callback_handler is not None:
+                config["callbacks"] = [callback_handler]
 
-        expected = case["expected"]
-        scores = {
-            "decision_accuracy": int(actual_decision == expected["decision"]),
-            "reason_code_accuracy": int(actual_reason == expected["reason_code"]),
-            "db_state_verified": int(
-                verify_db(db_path, case, actual_decision, actual_reason)
-            ),
-            "within_recursion_limit": int(
-                isinstance(step_count, int) and step_count <= RECURSION_LIMIT
-            ),
-        }
-        result = {
-            "eval_case_id": case["eval_case_id"],
-            "expected_decision": expected["decision"],
-            "actual_decision": actual_decision,
-            "expected_reason_code": expected["reason_code"],
-            "actual_reason_code": actual_reason,
-            "step_count": step_count,
-            "scores": scores,
-        }
-        results.append(result)
-
-        if client is not None and callback_handler is not None:
             try:
-                push_scores(client, langfuse_trace_id(callback_handler), scores)
+                actual_state = await ainvoke_return_request(
+                    order_id,
+                    condition,
+                    reference_date=dataset["reference_date"],
+                    session_id=case["eval_case_id"],
+                    config=config,
+                )
+                actual_decision, actual_reason, step_count = extract_result(actual_state)
             except Exception as exc:
-                raise RuntimeError(
-                    f"Langfuse scoring failed for {case['eval_case_id']}: "
-                    f"{type(exc).__name__}: {exc}"
-                ) from exc
+                print(
+                    f"{case['eval_case_id']}: invocation failed: "
+                    f"{type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
+                actual_decision, actual_reason, step_count = None, None, None
+
+            expected = case["expected"]
+            scores = {
+                "decision_accuracy": int(actual_decision == expected["decision"]),
+                "reason_code_accuracy": int(actual_reason == expected["reason_code"]),
+                "db_state_verified": int(
+                    verify_db(db_path, case, actual_decision, actual_reason)
+                ),
+                "within_recursion_limit": int(
+                    isinstance(step_count, int) and step_count <= RECURSION_LIMIT
+                ),
+            }
+            result = {
+                "eval_case_id": case["eval_case_id"],
+                "expected_decision": expected["decision"],
+                "actual_decision": actual_decision,
+                "expected_reason_code": expected["reason_code"],
+                "actual_reason_code": actual_reason,
+                "step_count": step_count,
+                "scores": scores,
+            }
+            results.append(result)
+
+            if client is not None and callback_handler is not None:
+                try:
+                    push_scores(client, langfuse_trace_id(callback_handler), scores)
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Langfuse scoring failed for {case['eval_case_id']}: "
+                        f"{type(exc).__name__}: {exc}"
+                    ) from exc
+
+        return results
+
+    results = asyncio.run(_run_all_cases())
 
     if client is not None:
         flush = getattr(client, "flush", None)
@@ -408,6 +431,14 @@ def parse_args() -> argparse.Namespace:
 
 
 if __name__ == "__main__":
+    import asyncio
+    import sys
+
+    # Python 3.14 on Windows defaults to ProactorEventLoop which breaks the
+    # MCP subprocess stdio transport.  Force the selector loop instead.
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
     try:
         raise SystemExit(run(parse_args()))
     except IntegrationPendingError as exc:
