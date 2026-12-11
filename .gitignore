@@ -28,3 +28,6 @@ data/orders.db-*
 eval/results/
 eval/results.json
 eval/*report*.json
+
+# Raw downloaded CSVs — not committed (re-downloadable, CC0)
+data/databasesample/
