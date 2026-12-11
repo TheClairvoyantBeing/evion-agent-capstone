@@ -104,7 +104,6 @@ def build_chat_model() -> "BaseChatModel":
             )
         return ChatGoogleGenerativeAI(
             model=settings.gemini_model,
-            temperature=0,
             google_api_key=google_api_key,
         )
 

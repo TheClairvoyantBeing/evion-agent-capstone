@@ -132,6 +132,37 @@ async def _ollama_extract_request(
 
     try:
         model = build_chat_model()
+
+        # Gemini (and any model that supports structured output) — bind a schema
+        # so the response is a guaranteed typed dict, never a text blob.
+        # Ollama with format="json" already returns a JSON string; we keep the
+        # existing string-parsing path for it.
+        if settings.llm_provider == "gemini":
+            from pydantic import BaseModel as _BaseModel
+
+            class _Extraction(_BaseModel):
+                order_id: str = ""
+                item_condition: str = ""
+
+            structured = model.with_structured_output(_Extraction)
+            result_obj = await structured.ainvoke(
+                [
+                    SystemMessage(content=REQUEST_EXTRACTION_PROMPT),
+                    HumanMessage(content=text),
+                ],
+                config={
+                    "callbacks": callbacks,
+                    "tags": tags,
+                    "metadata": metadata,
+                },
+            )
+            extracted = {
+                "order_id": result_obj.order_id,
+                "item_condition": result_obj.item_condition,
+            }
+            return _validate_extracted_request(extracted)
+
+        # Ollama and other providers — plain invocation, parse JSON from string
         response = await model.ainvoke(
             [
                 SystemMessage(content=REQUEST_EXTRACTION_PROMPT),

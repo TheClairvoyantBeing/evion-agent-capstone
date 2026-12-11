@@ -17,7 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 load_dotenv(PROJECT_ROOT / ".env")
 
-from data.seed_db import seed_database, resolve_db_path, load_databasesample_orders
+from data.seed_db import seed_database, resolve_db_path
 from src.agent.graph import (
     DecisionAuditError,
     ExtractionValidationError,
@@ -404,7 +404,7 @@ def main() -> None:
 
     # ── chat input ────────────────────────────────────────────────────────────
     typed = st.chat_input(
-        "Describe your return — e.g. "Return DS-0001, arrived damaged"",
+        "Describe your return — e.g. 'Return DS-0001, arrived damaged'",
         key="chat_input",
     )
     if typed:
