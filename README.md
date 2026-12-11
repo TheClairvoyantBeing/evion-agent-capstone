@@ -5,258 +5,413 @@
 **Agent Track #4 — E-Commerce Return & Refund Decision Agent**
 
 **Orchestration pattern:** Gatekeeper / policy-routing LangGraph
-**Target local model in the design:** Ollama `qwen3:4b` (Q4), with `qwen2.5:3b` as a fallback option.
+**LLM provider:** Google Gemini `gemini-2.5-flash` (default) or local Ollama `qwen3:4b`
 
 **GitHub:** [TheClairvoyantBeing/evion-agent-capstone](https://github.com/TheClairvoyantBeing/evion-agent-capstone)
 
-This local-first demo accepts a natural-language return request. Ollama extracts
-and validates the order ID and item condition; the app passes those fields to
-the public graph API. The graph reads the order from SQLite through the
-`mcp-server-sqlite` MCP server, applies deterministic policy checks through the
-local FastMCP tools, routes the request to approval or human review, and writes
-an audit ticket. LLM extraction does not decide eligibility or control the
-final route. The Streamlit UI shows the extracted fields, order record, policy
-result, decision, ticket ID, and graph session ID.
-
-## Data source, attribution, and privacy
-
-The database contains two clearly separated groups:
-
-- Fourteen hand-authored USD synthetic fixtures in `data/seed_db.py`, including
-  the orders used by the deterministic evaluation cases.
-- Ten small, sanitized examples derived from the [Olist Brazilian E-Commerce
-  Public Dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce),
-  stored as `data/olist_sample.json`. They use generated `OLIST-####` order
-  aliases and generated demo customer aliases; source order/customer IDs and
-  location fields are not retained.
-
-The Olist dataset describes marketplace transactions from 2016–2018 and is
-licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
-The sample preserves payment totals in **BRL** and identifies its currency in
-the database, policy response, and audit ticket. It does not convert BRL to
-USD. For this demonstration only, the same numeric 200-unit review threshold
-is applied in each order's native currency; this is a toy policy, not a claim
-that the two thresholds are economically equivalent.
-
-Category labels are conservatively mapped to the application's four supported
-categories. Delivered dates are shifted uniformly so the latest source delivery
-aligns with the project reference date; relative delivery-date gaps are
-preserved, and original purchase/delivery dates are retained in the curated
-JSON for context. Product names and customer return counts are generated demo
-values (the Olist data does not provide return-condition/decision labels or
-90-day return counts). The project does not claim Olist records are return
-examples or labeled policy outcomes.
-
-The data is not from AWS. The local SQLite database, evaluation output,
-virtual environment, secrets, raw dataset archives, and any `/ignore/`
-contents are excluded from Git. `.env.example` contains placeholders only.
-See [`data/OLIST_ATTRIBUTION.md`](data/OLIST_ATTRIBUTION.md) for attribution and
-the full list of transformations.
-
-## Requirements and implementation note
-
-- Python **3.11 or newer** and [uv](https://docs.astral.sh/uv/).
-- SQLite is included with Python; the separate read-only SQLite MCP process is
-  launched with `uvx` and MCP SDK 1.26.0. Pinning the SDK keeps the upstream
-  server's current resource API compatible.
-- Install and run [Ollama](https://ollama.com/) locally. Extraction uses
-  `OLLAMA_MODEL` and `OLLAMA_BASE_URL` from `.env` (default endpoint:
-  `http://localhost:11434`) and validates the model's structured response
-  before calling the graph.
-- The target hardware ceiling is an Intel i7-12650H, 16 GB RAM, and an RTX 3050
-  Ti with 4 GB VRAM. `qwen3:4b` at an 8192-token context may be tight on this
-  GPU; close other GPU/memory-heavy applications and monitor `ollama ps` and
-  `nvidia-smi`. Set the Ollama server's context length to 8192 if it fits your
-  setup (for example, set `OLLAMA_CONTEXT_LENGTH=8192` in the environment
-  before starting `ollama serve`). Context length is configured by the Ollama
-  server; the extraction request currently sends temperature 0 and relies on
-  that server setting. `OLLAMA_NUM_CTX` in `.env.example` is not currently
-  forwarded by the public extraction API. If the 4B model is too large or
-  slow, use `OLLAMA_MODEL=qwen2.5:3b` in `.env` as the fallback.
-  `OLLAMA_KEEP_ALIVE=2m` can also be set in the Ollama server environment to
-  reduce idle memory use.
-- Langfuse is optional. Without its credentials, the app runs without tracing.
-
-## Setup and run
-
-Run these commands from this project directory.
-
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then
-   create the environment and install the project:
-
-   ```powershell
-   uv sync
-   ```
-
-2. Pull the primary model, or use the smaller fallback:
-
-   ```powershell
-   ollama pull qwen3:4b
-   # If the 4B model is too large for your hardware:
-   ollama pull qwen2.5:3b
-   ```
-
-   Ensure Ollama is running. If it uses a non-default host or port, configure
-   `OLLAMA_BASE_URL` in the project `.env` in the next step.
-
-3. Copy `.env.example` to `.env`. The example contains no credentials. Set
-   `OLLAMA_MODEL=qwen2.5:3b` if using the fallback; otherwise keep
-   `qwen3:4b`. Set `OLLAMA_BASE_URL` to the Ollama API base URL if it is not
-   `http://localhost:11434`, and add any optional Langfuse keys.
-
-   **Windows (PowerShell):**
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-   **macOS / Linux:**
-   ```bash
-   cp .env.example .env
-   ```
-
-4. Seed or reset the local sample database:
-
-   ```powershell
-   uv run python data/seed_db.py
-   ```
-
-   This seeds 14 synthetic USD orders and 10 sanitized Olist-derived BRL
-   examples; `ORD-9999` is intentionally absent. Reseeding clears existing
-   refund tickets. The database is generated at `data/orders.db` and is
-   excluded from Git.
-
-The checked-in sanitized JSON is sufficient for normal use; downloading the
-original dataset is optional. To regenerate it, download the dataset ZIP from
-the [official Kaggle dataset page](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
-and run:
-
-```powershell
-uv run python data/import_olist.py "C:\path\to\brazilian-ecommerce.zip"
-uv run python data/seed_db.py
-```
-
-The importer needs the original dataset ZIP, which Kaggle may require an
-account to download. It writes only the small curated sample to
-`data/olist_sample.json`; it does not copy raw source IDs or location fields.
-Keep the downloaded ZIP outside the repository.
-
-5. Start the interface:
-
-   ```powershell
-   uv run streamlit run src/app.py
-   ```
-
-   Describe the order and condition in one request, for example: “I want to
-   return order ORD-1004. The wrong item was delivered and it is unopened.”
-   The app shows validated extraction before it submits the order ID and item
-   condition to the graph. If Ollama is unreachable or cannot extract valid
-   fields, the app reports the error and does not submit a decision. `uvx`
-   downloads/launches `mcp-server-sqlite` on its first use, so the first review
-   may take longer and requires network access. The local FastMCP policy server
-   is launched by the graph using the active Python environment.
-
-## Langfuse (optional)
-
-Create a Langfuse Cloud project at <https://cloud.langfuse.com> and place its
-public and secret keys in the ignored `.env` file:
-
-```env
-LANGFUSE_PUBLIC_KEY=pk-lf-your-project-key
-LANGFUSE_SECRET_KEY=sk-lf-your-project-secret
-LANGFUSE_BASE_URL=https://cloud.langfuse.com
-```
-
-The graph attaches a callback when both keys are present. The UI shows the
-Langfuse dashboard link and session ID to search for. Never commit `.env` or
-paste real credentials into `.env.example`.
-
-## Evaluation
-
-Seed the database first; the evaluation harness resets it for reproducible
-cases and writes decisions/tickets while it runs:
-
-```powershell
-uv run --env-file .env python eval/run_eval.py
-```
-
-If `.env` has not been created, omit `--env-file .env`. To require Langfuse and
-score traces when credentials are configured:
-
-```powershell
-uv run --env-file .env python eval/run_eval.py --langfuse
-```
-
-To save a local JSON report (ignored by Git):
-
-```powershell
-uv run --env-file .env python eval/run_eval.py --json-output eval/results.json
-```
-
-The 15-case dataset and scoring details are in `eval/dataset.json` and
-`docs/EVAL_SPEC.md`. A verified live evaluation and its failure-to-fix notes
-are recorded in `eval/failure_case.md`; the generated per-case report
-`eval/results.json` is local and Git-ignored.
-
-### Testing & Evaluation Results
-
-Run these before submission and paste the actual output counts into the table:
-
-```powershell
-uv run pytest -q
-uv run --env-file .env python eval/run_eval.py
-```
-
-| Suite | Cases | Passed | Failed | Notes |
-| :--- | :---: | :---: | :---: | :--- |
-| `pytest` unit tests | — | — | — | _run `uv run pytest -q` and fill in_ |
-| `eval/run_eval.py` harness | 15 | — | — | _run eval and fill in_ |
+The app accepts a natural-language return request via a chat interface. The
+configured LLM extracts the order ID and item condition; the graph reads the
+order from SQLite through `mcp-server-sqlite`, applies deterministic policy
+checks through the local FastMCP server, routes the request to approval or
+human review, and writes an audit ticket. The LLM never decides eligibility —
+it only extracts fields. The Streamlit UI shows the full agent step timeline,
+order record, policy result, decision, ticket ID, and session ID.
 
 ## Demo Preview
 
 ![Return & Refund Gatekeeper UI](docs/screenshots/streamlit_decision.png)
 
-> Record a 60–90 second walkthrough on Google Drive (**Anyone with the link can view**) and paste the URL here before submitting. If you have a video link, replace the screenshot line above with:
+> Record a 60–90 second walkthrough on Google Drive (**Anyone with the link can
+> view**) and paste the URL here before submitting. If you have a video link,
+> replace the screenshot above with:
 > `🎬 [Watch the demo](https://drive.google.com/your-link-here)`
 
-## Demo submission
+## Datasets
 
-Follow `docs/DEMO_SCRIPT.md` for the 10-minute walkthrough, including the
-approved boundary case (`ORD-1004`), escalation case (`ORD-1006` or `ORD-1014`),
-natural-language extraction, evaluation, Langfuse, and the failure-to-fix
-discussion. Record the demo, upload it to Google Drive with **Anyone with the
-link can view** access enabled, and paste the resulting link under **Demo Preview**
-above.
+The app ships two switchable datasets. Switch between them with the segmented
+control in the sidebar — the database re-seeds automatically and the
+conversation clears.
+
+### databasesample.com returns dataset (default)
+
+150 clothing-return records from the
+[Product Returns and Refund Resolutions with Reason Codes](https://databasesample.com/datasets/product-returns-and-refund-resolutions-with-reason-codes)
+dataset, published by databasesample.com under **CC0 1.0 Public Domain** (no
+attribution required, no restrictions). Order IDs: `DS-0001` – `DS-0150`.
+
+The importer (`data/import_databasesample.py`) joins the 6 source CSV tables,
+shifts delivery dates so the latest aligns with the project reference date
+`2026-12-11`, derives `customer_return_count_90d` from actual prior requests
+in the data, and maps source reason codes to the app's item condition codes:
+
+| Source reason | Item condition | Policy outcome |
+| :--- | :--- | :--- |
+| `arrived_damaged` | `damaged_in_transit` | Auto-approved (if in window) |
+| `wrong_item_sent` | `wrong_item` | Auto-approved (if in window) |
+| `not_as_described` | `defective` | Auto-approved (if in window) |
+| `too_small`, `too_large`, `changed_mind`, `arrived_late` | `opened_used` | Escalated — requires inspection |
+
+The raw CSVs (`data/databasesample/*.csv`) are excluded from Git
+(re-downloadable, CC0). The generated fixture `data/databasesample_orders.json`
+is committed.
+
+### Synthetic USD fixtures
+
+14 hand-authored USD orders (`ORD-1001` – `ORD-1014`, `ORD-9999` intentionally
+absent) that cover every policy edge case the evaluation suite exercises:
+non-returnable categories, expired return windows, high-value threshold,
+high return frequency, and missing orders.
+
+## LLM provider
+
+The app supports two providers, controlled by `LLM_PROVIDER` in `.env`:
+
+| Provider | Config | Extra install |
+| :--- | :--- | :--- |
+| `gemini` (default) | `GEMINI_MODEL`, `GOOGLE_API_KEY` | `uv sync --extra gemini` |
+| `ollama` | `OLLAMA_MODEL`, `OLLAMA_BASE_URL` | Ollama running locally |
+
+For Gemini, extraction uses `with_structured_output` (Pydantic schema) so the
+response is a guaranteed typed object — no string parsing, no JSON fence
+stripping needed. For Ollama, the model is called with `format="json"` and the
+string response is parsed.
+
+## Requirements
+
+- Python **3.11 or newer** and [uv](https://docs.astral.sh/uv/)
+- SQLite (included with Python)
+- Either a **Google AI Studio API key** (free tier works) or **Ollama** running
+  locally with `qwen3:4b` or `qwen2.5:3b` pulled
+
+## Setup and run
+
+Run all commands from the project directory.
+
+### 1 — Install dependencies
+
+```powershell
+uv sync
+```
+
+To use Gemini (recommended — no local GPU required):
+
+```powershell
+uv sync --extra gemini
+```
+
+### 2 — Configure environment
+
+**Windows (PowerShell):**
+```powershell
+Copy-Item .env.example .env
+```
+**macOS / Linux:**
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set your provider. For Gemini:
+
+```env
+LLM_PROVIDER=gemini
+GOOGLE_API_KEY=your-key-here
+GEMINI_MODEL=gemini-2.5-flash
+```
+
+For Ollama (pull the model first with `ollama pull qwen3:4b`):
+
+```env
+LLM_PROVIDER=ollama
+OLLAMA_MODEL=qwen3:4b
+OLLAMA_BASE_URL=http://localhost:11434
+```
+
+### 3 — Download and import the databasesample dataset
+
+Download the 6 CSVs (no login required, CC0):
+
+```powershell
+$base = "https://database-sample-website.s3.eu-north-1.amazonaws.com/datasets/product-returns-and-refund-resolutions-with-reason-codes/v1/csv"
+$out  = "data\databasesample"
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+foreach ($t in @("customers","orders","products","order_lines","return_requests","return_resolutions")) {
+    Invoke-WebRequest -Uri "$base/$t.csv" -OutFile "$out\$t.csv" -UseBasicParsing
+}
+```
+
+Build the fixture JSON:
+
+```powershell
+uv run python data/import_databasesample.py
+```
+
+### 4 — Seed the database
+
+```powershell
+uv run python data/seed_db.py
+```
+
+Seeds 150 databasesample orders by default. To seed the synthetic fixtures
+instead, or both together:
+
+```powershell
+uv run python data/seed_db.py --dataset synthetic
+uv run python data/seed_db.py --dataset all
+```
+
+### 5 — Start the app
+
+```powershell
+uv run streamlit run src/app.py
+```
+
+Open **http://localhost:8501** in your browser. The terminal may print
+`Stopping...` — this is normal when Streamlit cannot auto-open a browser; the
+server is running.
+
+Try: *"I want to return DS-0001. It arrived damaged in transit."*
+
+## Langfuse (optional)
+
+Create a Langfuse Cloud project at <https://cloud.langfuse.com> and add its
+keys to `.env`:
+
+```env
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_BASE_URL=https://cloud.langfuse.com
+```
+
+The graph attaches a callback when both keys are present. Never commit `.env`
+or paste real credentials into `.env.example`.
+
+## Evaluation
+
+Seed the synthetic dataset first (the eval harness uses `ORD-` order IDs):
+
+```powershell
+uv run python data/seed_db.py --dataset synthetic
+uv run --env-file .env python eval/run_eval.py
+```
+
+To save a JSON report:
+
+```powershell
+uv run --env-file .env python eval/run_eval.py --json-output eval/results.json
+```
+
+### Testing & Evaluation Results
+
+| Suite | Cases | Passed | Failed | Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| `pytest` unit tests | — | — | — | *run `uv run pytest -q` and fill in* |
+| `eval/run_eval.py` harness | 15 | — | — | *run eval and fill in* |
+
+## Troubleshooting — issues encountered during development
+
+A record of every significant issue hit during the build, and how each was
+resolved.
+
+### `uv` not on PATH after install
+
+**Symptom:** `uv : The term 'uv' is not recognized` immediately after running
+the `irm ... | iex` installer.
+
+**Cause:** The installer adds `uv` to `~/.local/bin` (or `~/.cargo/bin`), but
+the current PowerShell session does not reload `PATH` automatically.
+
+**Fix:** Close and reopen PowerShell, or run:
+```powershell
+$env:PATH += ";$env:USERPROFILE\.local\bin"
+```
+
+---
+
+### `.venv` Python interpreter inaccessible (`Access is denied`)
+
+**Symptom:** After `uv sync`, the `.venv` Python trampoline fails with
+`permission denied (os error 5)` when invoked from certain sandboxed
+environments.
+
+**Cause:** The uv trampoline EXE at `.venv\Scripts\python.exe` resolves to a
+locked system Python at
+`AppData\Local\Python\pythoncore-3.14-64\python.exe` that the sandbox
+environment cannot execute.
+
+**Fix:** Run all Python commands through `uv run <command>` from your own
+terminal (not from within a sandboxed IDE process). `uv run` manages the
+interpreter path itself.
+
+---
+
+### Streamlit prints `Stopping...` on startup
+
+**Symptom:** Running `uv run streamlit run src/app.py` prints two
+`Stopping...` lines and returns to the prompt.
+
+**Cause:** Streamlit tries to open a browser automatically and prints
+`Stopping...` for each attempt that fails. The server itself is running
+correctly.
+
+**Fix:** Open **http://localhost:8501** manually. This is cosmetic only.
+
+---
+
+### `SyntaxError: leading zeros in decimal integer literals`
+
+**Symptom:**
+```
+SyntaxError: leading zeros in decimal integer literals are not permitted;
+use an 0o prefix for octal integers
+```
+pointing at a string like `"DS-0001"` inside a `st.chat_input(...)` call.
+
+**Cause:** Python's AST parser misreads the Unicode curly-quote characters
+`"` / `"` (U+201C / U+201D) used as quotation marks inside a regular string
+literal. The sequence `"DS-0001"` looks to the parser like a numeric
+literal `0001` with leading zeros.
+
+**Fix:** Replace curly quotes with straight single quotes inside Python string
+literals:
+```python
+# Before (broken):
+"Describe your return — e.g. "Return DS-0001, arrived damaged""
+# After (fixed):
+"Describe your return — e.g. 'Return DS-0001, arrived damaged'"
+```
+
+---
+
+### Gemini dependency missing (`LLM_PROVIDER=gemini requires the 'gemini' optional dependency`)
+
+**Symptom:** Setting `LLM_PROVIDER=gemini` in `.env` raises:
+```
+LLM_PROVIDER=gemini requires the 'gemini' optional dependency.
+Install it with: uv sync --extra gemini
+```
+
+**Cause:** `langchain-google-genai` is an optional dependency not installed by
+the default `uv sync`.
+
+**Fix:**
+```powershell
+uv sync --extra gemini
+```
+
+---
+
+### Gemini returns plain text instead of JSON (`LLM response did not contain a JSON object`)
+
+**Symptom:** Requests fail with `Could not extract a valid request: LLM
+response did not contain a JSON object or JSON string.`
+
+**Cause:** Unlike Ollama (which accepts `format="json"`), Gemini ignores
+JSON-mode hints in the prompt and returns natural-language text wrapping the
+JSON, or structured content objects rather than a plain string.
+
+**Fix:** Switch extraction for the Gemini provider to use
+`model.with_structured_output(PydanticSchema)`. This binds a typed Pydantic
+model to the call and returns a guaranteed typed object — no string parsing or
+fence stripping needed:
+```python
+class _Extraction(BaseModel):
+    order_id: str = ""
+    item_condition: str = ""
+
+structured = model.with_structured_output(_Extraction)
+result_obj = await structured.ainvoke([SystemMessage(...), HumanMessage(...)])
+extracted = {"order_id": result_obj.order_id, "item_condition": result_obj.item_condition}
+```
+
+---
+
+### `UserWarning: Model 'gemini-2.5-flash' uses fixed sampling defaults; temperature will be ignored`
+
+**Symptom:** A `UserWarning` on every extraction call about `temperature`
+being ignored.
+
+**Cause:** `gemini-2.5-flash` has fixed sampling and does not accept a
+`temperature` parameter.
+
+**Fix:** Removed `temperature=0` from the `ChatGoogleGenerativeAI` constructor
+in `src/config.py`.
+
+---
+
+### `qwen3:4b` model not found (Ollama 404)
+
+**Symptom:**
+```
+Ollama extraction failed using model 'qwen3:4b': model 'qwen3:4b' not found (status code: 404)
+```
+
+**Cause:** The model was not pulled before starting the app, or Ollama is not
+running.
+
+**Fix (option A — use Gemini instead, no GPU required):**
+```env
+LLM_PROVIDER=gemini
+GOOGLE_API_KEY=your-key-here
+```
+**Fix (option B — pull the model):**
+```powershell
+ollama pull qwen3:4b
+# or the smaller fallback:
+ollama pull qwen2.5:3b
+```
+
+---
+
+### Olist dataset — missing fields make full import impractical
+
+**Investigation:** The Olist Brazilian E-Commerce dataset (~100k orders) was
+considered as the primary dataset. It was rejected for this use case because:
+
+- It contains **no return requests**, no item conditions, and no refund
+  decisions — the three fields the policy engine requires.
+- Downloading requires a **Kaggle account** (no direct URL).
+- License is **CC BY-NC-SA 4.0** (non-commercial, share-alike).
+
+Importing it would have meant generating all policy-critical fields
+synthetically on top of real order metadata — worse than being honest that
+the data is synthetic.
+
+**Resolution:** Replaced with the
+[databasesample.com CC0 returns dataset](https://databasesample.com/datasets/product-returns-and-refund-resolutions-with-reason-codes),
+which has real reason codes, real resolutions, and direct download URLs with
+no login required.
 
 ## Project layout
 
 ```text
-data/seed_db.py                 Seed/reset local SQLite orders and tickets
-data/import_olist.py            Regenerate the sanitized Olist sample from ZIP
-data/olist_sample.json          Checked-in curated public-data examples
-data/OLIST_ATTRIBUTION.md       Source license and transformation notes
-src/app.py                      Streamlit request interface
-src/agent/graph.py              Public graph API and routing
-src/agent/mcp_server.py         Local policy and ticket tools
-eval/run_eval.py                Deterministic evaluation harness
-docs/                            PRD, technical design, lifecycle, demo guide
+data/seed_db.py                  Seed/reset the SQLite database
+data/import_databasesample.py    Build fixture JSON from the 6 source CSVs
+data/databasesample_orders.json  Generated fixture (committed, CC0)
+data/databasesample/             Raw source CSVs (git-ignored, re-downloadable)
+data/import_olist.py             Legacy Olist importer (kept for reference)
+data/olist_sample.json           Legacy Olist 10-sample (kept for reference)
+src/app.py                       Streamlit chat interface
+src/agent/graph.py               LangGraph policy-routing agent
+src/agent/mcp_server.py          Local FastMCP policy and ticket tools
+src/config.py                    Settings and LLM provider factory
+src/prompts.py                   Extraction prompt and response templates
+eval/run_eval.py                 Deterministic evaluation harness
+eval/dataset.json                15-case evaluation dataset
+docs/                            PRD, TDD, lifecycle, eval spec, demo guide
+.streamlit/config.toml           Dual light/dark theme (shadcn-inspired)
 ```
 
 ## Updating the GitHub repository
 
-After reviewing the generated changes, stage only the intended project files.
-Do not stage `.env`, `data/orders.db`, raw downloads, `.venv`, evaluation output,
-or `/ignore/`.
+Stage only the intended files. Never stage `.env`, `data/orders.db`,
+`data/databasesample/*.csv`, `.venv`, or evaluation output.
 
 ```powershell
 git status --short
-git add README.md data/seed_db.py data/import_olist.py data/olist_sample.json data/OLIST_ATTRIBUTION.md data/sample_queries.json src/agent/graph.py src/agent/mcp_server.py src/prompts.py src/config.py eval/run_eval.py tests/test_policy_persistence.py pyproject.toml .env.example LICENSE
-git diff --cached --check
+git add README.md src/ data/seed_db.py data/import_databasesample.py \
+        data/databasesample_orders.json pyproject.toml .env.example \
+        .streamlit/config.toml LICENSE
 git diff --cached --stat
-git commit -m "Add sanitized Olist sample data"
+git commit -m "your message"
 git push origin main
 ```
-
-If the current branch is not `main`, push its current name with
-`git push -u origin <branch>`. Inspect `git diff --cached` before committing
-to verify that no local database, credentials, raw dataset, or unrelated files
-are staged.
-
