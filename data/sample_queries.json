@@ -1,0 +1,20 @@
+[
+  {
+    "query": "I want to return order ORD-1004. The wrong item was delivered and it is unopened.",
+    "order_id": "ORD-1004",
+    "item_condition": "wrong_item",
+    "expected_decision": "approved"
+  },
+  {
+    "query": "Please return order ORD-1006. It is unopened.",
+    "order_id": "ORD-1006",
+    "item_condition": "unopened",
+    "expected_decision": "escalated"
+  },
+  {
+    "query": "I need to return order ORD-9999 because it arrived damaged in transit.",
+    "order_id": "ORD-9999",
+    "item_condition": "damaged_in_transit",
+    "expected_decision": "escalated"
+  }
+]

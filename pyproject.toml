@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ecommerce-return-agent"
+version = "0.1.0"
+description = "A local-first LangGraph gatekeeper for e-commerce return requests."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastmcp>=2.0.0,<3.0.0",
+    "langchain>=0.3.0",
+    "langchain-mcp-adapters>=0.1.0",
+    "langchain-ollama>=0.2.0",
+    "langfuse>=3.0.0",
+    "langgraph>=0.2.0",
+    "mcp>=1.24.0,<2.0.0",
+    "python-dotenv>=1.0.0",
+    "streamlit>=1.40.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*", "data*"]

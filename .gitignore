@@ -1,0 +1,30 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Python environments, bytecode, and test/tool caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+*.egg-info/
+build/
+dist/
+
+# User-provided files intentionally kept out of the public repository
+/ignore/
+
+# Local database and generated evaluation artifacts
+data/orders.db
+data/orders.db-*
+*.sqlite
+*.sqlite3
+eval/results/
+eval/results.json
+eval/*report*.json

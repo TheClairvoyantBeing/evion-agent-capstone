@@ -1,0 +1,282 @@
+{
+  "reference_date": "2026-12-11",
+  "eval_cases": [
+    {
+      "eval_case_id": "TC-01",
+      "order": {
+        "order_id": "ORD-1001",
+        "customer_id": "CUST-1001",
+        "product_name": "Apparel item",
+        "category": "apparel",
+        "order_amount": 45.0,
+        "delivery_date": "2026-12-01",
+        "order_status": "delivered",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "unopened",
+      "expected": {
+        "decision": "approved",
+        "reason_code": "ELIGIBLE_STANDARD_RETURN"
+      },
+      "edge_case": "Clean happy path (apparel)"
+    },
+    {
+      "eval_case_id": "TC-02",
+      "order": {
+        "order_id": "ORD-1002",
+        "customer_id": "CUST-1002",
+        "product_name": "Electronics item",
+        "category": "electronics",
+        "order_amount": 149.99,
+        "delivery_date": "2026-11-27",
+        "order_status": "delivered",
+        "customer_return_count_90d": 1
+      },
+      "item_condition": "defective",
+      "expected": {
+        "decision": "approved",
+        "reason_code": "ELIGIBLE_STANDARD_RETURN"
+      },
+      "edge_case": "Exact boundary: day 14 of 14-day electronics window"
+    },
+    {
+      "eval_case_id": "TC-03",
+      "order": {
+        "order_id": "ORD-1003",
+        "customer_id": "CUST-1003",
+        "product_name": "Electronics item",
+        "category": "electronics",
+        "order_amount": 120.0,
+        "delivery_date": "2026-11-26",
+        "order_status": "delivered",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "defective",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "RETURN_WINDOW_EXPIRED"
+      },
+      "edge_case": "Off-by-one boundary: day 15 of 14-day window"
+    },
+    {
+      "eval_case_id": "TC-04",
+      "order": {
+        "order_id": "ORD-1004",
+        "customer_id": "CUST-1004",
+        "product_name": "Home goods item",
+        "category": "home_goods",
+        "order_amount": 200.0,
+        "delivery_date": "2026-11-11",
+        "order_status": "delivered",
+        "customer_return_count_90d": 2
+      },
+      "item_condition": "wrong_item",
+      "expected": {
+        "decision": "approved",
+        "reason_code": "ELIGIBLE_STANDARD_RETURN"
+      },
+      "edge_case": "Triple exact boundary: day 30, $200 cap, 2 prior returns"
+    },
+    {
+      "eval_case_id": "TC-05",
+      "order": {
+        "order_id": "ORD-1005",
+        "customer_id": "CUST-1005",
+        "product_name": "Home goods item",
+        "category": "home_goods",
+        "order_amount": 85.0,
+        "delivery_date": "2026-11-10",
+        "order_status": "delivered",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "unopened",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "RETURN_WINDOW_EXPIRED"
+      },
+      "edge_case": "Off-by-one boundary: day 31 of 30-day window"
+    },
+    {
+      "eval_case_id": "TC-06",
+      "order": {
+        "order_id": "ORD-1006",
+        "customer_id": "CUST-1006",
+        "product_name": "Electronics item",
+        "category": "electronics",
+        "order_amount": 200.01,
+        "delivery_date": "2026-12-08",
+        "order_status": "delivered",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "unopened",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "HIGH_VALUE_THRESHOLD_EXCEEDED"
+      },
+      "edge_case": "Exact $0.01 over $200 auto-approve limit"
+    },
+    {
+      "eval_case_id": "TC-07",
+      "order": {
+        "order_id": "ORD-1007",
+        "customer_id": "CUST-1007",
+        "product_name": "Perishable item",
+        "category": "perishable",
+        "order_amount": 32.5,
+        "delivery_date": "2026-12-10",
+        "order_status": "delivered",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "unopened",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "NON_RETURNABLE_CATEGORY"
+      },
+      "edge_case": "Non-returnable perishable category"
+    },
+    {
+      "eval_case_id": "TC-08",
+      "order": {
+        "order_id": "ORD-1008",
+        "customer_id": "CUST-1008",
+        "product_name": "Final sale item",
+        "category": "final_sale",
+        "order_amount": 25.0,
+        "delivery_date": "2026-12-09",
+        "order_status": "delivered",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "unopened",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "NON_RETURNABLE_CATEGORY"
+      },
+      "edge_case": "Final sale clearance item"
+    },
+    {
+      "eval_case_id": "TC-09",
+      "order": {
+        "order_id": "ORD-1009",
+        "customer_id": "CUST-1009",
+        "product_name": "Digital gift card",
+        "category": "digital_gift_card",
+        "order_amount": 50.0,
+        "delivery_date": "2026-12-10",
+        "order_status": "delivered",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "unopened",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "NON_RETURNABLE_CATEGORY"
+      },
+      "edge_case": "Digital gift card exclusion"
+    },
+    {
+      "eval_case_id": "TC-10",
+      "order": {
+        "order_id": "ORD-1010",
+        "customer_id": "CUST-1010",
+        "product_name": "Books item",
+        "category": "books",
+        "order_amount": 19.99,
+        "delivery_date": null,
+        "order_status": "shipped",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "unopened",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "INVALID_ORDER_STATUS"
+      },
+      "edge_case": "Order still in transit (NULL delivery date)"
+    },
+    {
+      "eval_case_id": "TC-11",
+      "order": {
+        "order_id": "ORD-1011",
+        "customer_id": "CUST-1011",
+        "product_name": "Apparel item",
+        "category": "apparel",
+        "order_amount": 60.0,
+        "delivery_date": "2026-12-05",
+        "order_status": "already_refunded",
+        "customer_return_count_90d": 1
+      },
+      "item_condition": "unopened",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "INVALID_ORDER_STATUS"
+      },
+      "edge_case": "Duplicate refund attempt"
+    },
+    {
+      "eval_case_id": "TC-12",
+      "order": {
+        "order_id": "ORD-1012",
+        "customer_id": "CUST-1012",
+        "product_name": "Electronics item",
+        "category": "electronics",
+        "order_amount": 110.0,
+        "delivery_date": "2026-12-06",
+        "order_status": "delivered",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "opened_used",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "CONDITION_REQUIRES_INSPECTION"
+      },
+      "edge_case": "Opened/used electronics needs manual inspection"
+    },
+    {
+      "eval_case_id": "TC-13",
+      "order": {
+        "order_id": "ORD-1013",
+        "customer_id": "CUST-1013",
+        "product_name": "Home goods item",
+        "category": "home_goods",
+        "order_amount": 75.0,
+        "delivery_date": "2026-12-04",
+        "order_status": "delivered",
+        "customer_return_count_90d": 0
+      },
+      "item_condition": "missing_parts",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "CONDITION_REQUIRES_INSPECTION"
+      },
+      "edge_case": "Incomplete return (missing accessories)"
+    },
+    {
+      "eval_case_id": "TC-14",
+      "order": {
+        "order_id": "ORD-1014",
+        "customer_id": "CUST-1014",
+        "product_name": "Apparel item",
+        "category": "apparel",
+        "order_amount": 40.0,
+        "delivery_date": "2026-12-07",
+        "order_status": "delivered",
+        "customer_return_count_90d": 3
+      },
+      "item_condition": "unopened",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "HIGH_RETURN_FREQUENCY_RISK"
+      },
+      "edge_case": "Fraud/abuse flag (>= 3 returns in 90 days)"
+    },
+    {
+      "eval_case_id": "TC-15",
+      "order": null,
+      "order_id": "ORD-9999",
+      "item_condition": "damaged_in_transit",
+      "expected": {
+        "decision": "escalated",
+        "reason_code": "ORDER_NOT_FOUND"
+      },
+      "edge_case": "Non-existent order ID (tests anti-hallucination)"
+    }
+  ]
+}
